@@ -1,0 +1,85 @@
+import type { ComponentType } from 'react';
+import { createBrowserRouter, type RouteObject } from 'react-router';
+import { AppShell } from '@/components/layout/AppShell';
+import { PublicOnly, RequireAuth } from '@/components/layout/guards';
+import { ComingSoonPage, NotFoundPage } from '@/pages/PlaceholderPages';
+
+// Each page is its own chunk: the login screen doesn't download the dashboard.
+const lazyPage =
+  <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) =>
+  async () => ({ Component: (await load())[name] });
+
+const COMING_SOON = [
+  {
+    path: 'sessions',
+    title: 'Sessions',
+    milestone: 4,
+    text: 'Create, inspect and close masked sessions between your users.',
+  },
+  {
+    path: 'calls',
+    title: 'Call logs',
+    milestone: 5,
+    text: 'Every call routed through your masked numbers, with status and duration.',
+  },
+  {
+    path: 'numbers',
+    title: 'Numbers',
+    milestone: 4,
+    text: 'The virtual numbers your sessions use, shared or dedicated.',
+  },
+  {
+    path: 'api-keys',
+    title: 'API keys',
+    milestone: 3,
+    text: 'Test and live keys for the MaskLine API, shown once on creation.',
+  },
+  {
+    path: 'webhooks',
+    title: 'Webhooks',
+    milestone: 7,
+    text: 'Signed call and session events delivered to your endpoints.',
+  },
+  {
+    path: 'billing',
+    title: 'Billing',
+    milestone: 6,
+    text: 'Your prepaid wallet, top-ups, ledger and invoices.',
+  },
+];
+
+const comingSoon: RouteObject[] = COMING_SOON.map(({ path, title, milestone, text }) => ({
+  path,
+  element: <ComingSoonPage title={title} description={text} milestone={milestone} />,
+}));
+
+export const routes: RouteObject[] = [
+  {
+    element: <PublicOnly />,
+    children: [
+      { path: '/login', lazy: lazyPage(() => import('@/pages/LoginPage'), 'LoginPage') },
+      { path: '/signup', lazy: lazyPage(() => import('@/pages/SignupPage'), 'SignupPage') },
+    ],
+  },
+  {
+    element: <RequireAuth />,
+    children: [
+      {
+        path: '/',
+        element: <AppShell />,
+        children: [
+          { index: true, lazy: lazyPage(() => import('@/pages/OverviewPage'), 'OverviewPage') },
+          { path: 'team', lazy: lazyPage(() => import('@/pages/TeamPage'), 'TeamPage') },
+          {
+            path: 'settings',
+            lazy: lazyPage(() => import('@/pages/SettingsPage'), 'SettingsPage'),
+          },
+          ...comingSoon,
+        ],
+      },
+    ],
+  },
+  { path: '*', element: <NotFoundPage /> },
+];
+
+export const router = createBrowserRouter(routes);
