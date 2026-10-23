@@ -63,6 +63,45 @@ def _user_refresh_set(tenant_id: uuid.UUID | str, user_id: uuid.UUID | str) -> s
     return f"t:{tenant_id}:refresh_user:{user_id}"
 
 
+async def create_workspace(
+    db: Database,
+    *,
+    company_name: str,
+    owner_name: str,
+    owner_email: str,
+    password: str,
+    signed_in: bool = False,
+) -> tuple[User, Tenant]:
+    """A new tenant plus its owner. Used by signup and by the super admin."""
+    password_hash = await asyncio.to_thread(hash_password, password)
+    base_slug = slugify(company_name)
+    for attempt in range(_SLUG_ATTEMPTS):
+        slug = base_slug if attempt == 0 else f"{base_slug}-{secrets.token_hex(2)}"
+        tenant_id = uuid7()
+        try:
+            # The new tenant's own context: RLS lets it insert exactly its own rows.
+            async with db.tenant_session(tenant_id) as s:
+                tenant = Tenant(id=tenant_id, name=company_name.strip(), slug=slug)
+                s.add(tenant)
+                await s.flush()
+                user = User(
+                    email=owner_email.lower(),
+                    name=owner_name.strip(),
+                    password_hash=password_hash,
+                    role=UserRole.OWNER,
+                    last_login_at=datetime.now(UTC) if signed_in else None,
+                )
+                s.add(user)
+        except IntegrityError as exc:
+            if "uq_tenants_slug" not in str(exc.orig):
+                raise
+            continue
+        return user, tenant
+    raise AppError(
+        ErrorCode.INVALID_REQUEST, "could not create workspace, try another name"
+    )
+
+
 @dataclass
 class AuthService:
     db: Database
@@ -72,35 +111,15 @@ class AuthService:
     # --- signup / login -----------------------------------------------------
 
     async def signup(self, req: SignupRequest) -> IssuedSession:
-        password_hash = await asyncio.to_thread(hash_password, req.password)
-        base_slug = slugify(req.company_name)
-        for attempt in range(_SLUG_ATTEMPTS):
-            slug = base_slug if attempt == 0 else f"{base_slug}-{secrets.token_hex(2)}"
-            tenant_id = uuid7()
-            try:
-                # The new tenant's own context: RLS lets it insert exactly its own rows.
-                async with self.db.tenant_session(tenant_id) as s:
-                    tenant = Tenant(
-                        id=tenant_id, name=req.company_name.strip(), slug=slug
-                    )
-                    s.add(tenant)
-                    await s.flush()
-                    user = User(
-                        email=req.email.lower(),
-                        name=req.name.strip(),
-                        password_hash=password_hash,
-                        role=UserRole.OWNER,
-                        last_login_at=datetime.now(UTC),
-                    )
-                    s.add(user)
-            except IntegrityError as exc:
-                if "uq_tenants_slug" not in str(exc.orig):
-                    raise
-                continue
-            return await self._issue(user, tenant)
-        raise AppError(
-            ErrorCode.INVALID_REQUEST, "could not create workspace, try another name"
+        user, tenant = await create_workspace(
+            self.db,
+            company_name=req.company_name,
+            owner_name=req.name,
+            owner_email=req.email,
+            password=req.password,
+            signed_in=True,
         )
+        return await self._issue(user, tenant)
 
     async def login(self, req: LoginRequest) -> IssuedSession | MfaChallenge:
         email = req.email.lower()

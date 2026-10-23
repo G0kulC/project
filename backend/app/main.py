@@ -8,13 +8,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import make_asgi_app
 from redis.asyncio import Redis
 
-from app.api import dashboard, health
+from app.api import admin, dashboard, health
+from app.api.provider import exotel
 from app.core.config import Settings, get_settings
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging, get_logger
 from app.core.observability import MetricsMiddleware, setup_sentry, setup_tracing
 from app.core.request_id import RequestIdMiddleware
 from app.db.engine import Database
+from app.providers.exotel import ExotelClient
 
 log = get_logger(__name__)
 
@@ -28,10 +30,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.db = Database.from_settings(settings)
         app.state.redis = Redis.from_url(settings.redis_url, decode_responses=True)
+        app.state.exotel = ExotelClient(settings)
         log.info("startup", env=settings.env)
         try:
             yield
         finally:
+            await app.state.exotel.aclose()
             await app.state.redis.aclose()
             await app.state.db.dispose()
 
@@ -48,6 +52,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_error_handlers(app)
     app.include_router(health.router)
     app.include_router(dashboard.router)
+    app.include_router(admin.router)
+    app.include_router(exotel.router)
     app.mount("/metrics", make_asgi_app())
 
     # Starlette runs middleware outermost-last: request id wraps everything.

@@ -1,7 +1,10 @@
 import type { ComponentType } from 'react';
 import { createBrowserRouter, type RouteObject } from 'react-router';
+import { AdminShell } from '@/components/admin/AdminShell';
+import { AdminPublicOnly, RequireAdmin } from '@/components/admin/guards';
 import { AppShell } from '@/components/layout/AppShell';
 import { PublicOnly, RequireAuth } from '@/components/layout/guards';
+import { AdminAuthProvider } from '@/lib/AdminAuthProvider';
 import { ComingSoonPage, NotFoundPage } from '@/pages/PlaceholderPages';
 
 // Each page is its own chunk: the login screen doesn't download the dashboard.
@@ -10,12 +13,6 @@ const lazyPage =
   async () => ({ Component: (await load())[name] });
 
 const COMING_SOON = [
-  {
-    path: 'sessions',
-    title: 'Sessions',
-    milestone: 4,
-    text: 'Create, inspect and close masked sessions between your users.',
-  },
   {
     path: 'calls',
     title: 'Call logs',
@@ -71,10 +68,66 @@ export const routes: RouteObject[] = [
           { index: true, lazy: lazyPage(() => import('@/pages/OverviewPage'), 'OverviewPage') },
           { path: 'team', lazy: lazyPage(() => import('@/pages/TeamPage'), 'TeamPage') },
           {
+            path: 'bookings',
+            lazy: lazyPage(() => import('@/pages/BookingsPage'), 'BookingsPage'),
+          },
+          {
             path: 'settings',
             lazy: lazyPage(() => import('@/pages/SettingsPage'), 'SettingsPage'),
           },
           ...comingSoon,
+        ],
+      },
+    ],
+  },
+  {
+    // Platform super admin: its own session, separate from any workspace.
+    path: '/admin',
+    element: <AdminAuthProvider />,
+    children: [
+      {
+        element: <AdminPublicOnly />,
+        children: [
+          {
+            path: 'login',
+            lazy: lazyPage(() => import('@/pages/admin/AdminLoginPage'), 'AdminLoginPage'),
+          },
+        ],
+      },
+      {
+        element: <RequireAdmin />,
+        children: [
+          {
+            element: <AdminShell />,
+            children: [
+              {
+                index: true,
+                lazy: lazyPage(
+                  () => import('@/pages/admin/AdminOverviewPage'),
+                  'AdminOverviewPage',
+                ),
+              },
+              {
+                path: 'tenants',
+                lazy: lazyPage(() => import('@/pages/admin/AdminTenantsPage'), 'AdminTenantsPage'),
+              },
+              {
+                path: 'tenants/:tenantId',
+                lazy: lazyPage(
+                  () => import('@/pages/admin/AdminTenantDetailPage'),
+                  'AdminTenantDetailPage',
+                ),
+              },
+              {
+                path: 'numbers',
+                lazy: lazyPage(() => import('@/pages/admin/AdminNumbersPage'), 'AdminNumbersPage'),
+              },
+              {
+                path: 'users',
+                lazy: lazyPage(() => import('@/pages/admin/AdminUsersPage'), 'AdminUsersPage'),
+              },
+            ],
+          },
         ],
       },
     ],

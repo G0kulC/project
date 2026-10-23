@@ -75,6 +75,47 @@ A session is `{access_token, token_type, expires_in, user, tenant}`. Password ha
 
 Roles, highest first: `owner`, `admin`, `developer`, `viewer`. Members of other workspaces return `404`, as if they don't exist.
 
+### Bookings (masked sessions)
+
+| Method and path | Minimum role | Purpose |
+| --- | --- | --- |
+| `POST /dashboard/bookings` | developer | `{customer_phone, driver_phone, booking_ref?, ttl_minutes=120}` returns `201` with `{id, masked_number, status, participants: [{role, phone_last4}], expires_at, …}`. Phones must be Indian mobiles and must differ. Fails with `409 number_pool_exhausted` when no number is free for both people. |
+| `GET /dashboard/bookings` | any | Latest 100 bookings. Status is `active`, `closed` or `expired`. |
+| `POST /dashboard/bookings/{id}/close` | developer | Ends the booking; calls stop routing immediately. |
+| `POST /dashboard/bookings/{id}/call` | developer | `{from_role: driver\|customer}` (default `driver`). A real masked call through Exotel's Connect Two Numbers API: Exotel rings `from_role` first, then the other person, with the booking's masked number as caller ID. Returns `{call_sid, status, first_role, masked_number, message}`. Errors: `502 provider_error` if Exotel isn't configured or rejects the call (Exotel's message is passed on), `409 session_closed` or `session_expired`. |
+| `POST /dashboard/bookings/{id}/simulate-call` | any | `{from_role: customer\|driver}` runs the same routing lookup Exotel uses and returns `{connected, caller_role, callee_role, masked_number, callee_last4, message}`. |
+
+Real phone numbers are never returned, only their last 4 digits.
+
+## Exotel router (`/provider/exotel/{ROUTER_SECRET}/route`)
+
+Called by Exotel's Connect applet (dynamic URL) when someone dials an ExoPhone. It accepts GET, or POST with a URL-encoded body. It reads `CallFrom`/`From` (the caller) and `CallTo`/`To` (the ExoPhone), in any Indian format. It returns `200 application/json`:
+
+- **Live booking for this caller on this number:** `{"destination": {"numbers": ["+91…"]}, "record": false, …}`.
+- **Otherwise:** `{"destination": {"numbers": []}}`.
+
+A wrong secret returns `404`. The lookup is a single Redis read; nothing is written to Postgres on this path.
+
+## Platform admin API (`/admin/api`)
+
+This API is for the single platform super admin (see RUNBOOK). It has its own tokens and its own refresh cookie, `ml_admin_refresh` (path `/admin/api/auth`). Customer tokens are rejected here, and admin tokens are rejected on `/dashboard`.
+
+| Method and path | Purpose |
+| --- | --- |
+| `POST /admin/api/auth/login` | `{email, password}` signs in and returns `{access_token, expires_in, admin}`. Limited to 5 attempts per minute per IP. |
+| `POST /admin/api/auth/refresh` | Uses the cookie and needs `X-Requested-With: maskline`. Rotates the refresh token. |
+| `POST /admin/api/auth/logout` | Uses the cookie and needs `X-Requested-With: maskline`. |
+| `GET /admin/api/auth/me` | The signed-in admin. |
+| `GET /admin/api/stats` | Counts of workspaces, active, suspended, awaiting KYC and live workspaces, and users. |
+| `GET /admin/api/tenants?q=&status=&kyc_status=` | All workspaces, each with its member count. |
+| `GET /admin/api/tenants/{id}` | One workspace, its members, and its 50 most recent audit entries. |
+| `PATCH /admin/api/tenants/{id}` | Any of `{status, kyc_status, live_enabled, plan}`. Live mode needs `kyc_status = approved`; setting KYC to anything else turns live off. Each change writes an audit entry. |
+| `POST /admin/api/tenants` | `{company_name, owner_name, owner_email, owner_password}` creates a workspace and its owner. Audited. |
+| `GET /admin/api/numbers` | The virtual-number (ExoPhone) pool. |
+| `POST /admin/api/numbers` | `{e164, label?}` adds an ExoPhone; any Indian format is accepted and stored as E.164. |
+| `PATCH /admin/api/numbers/{id}` | `{status: active\|disabled}`. Disabled numbers aren't given to new bookings. |
+| `GET /admin/api/users?q=` | Users across all workspaces (latest 200), with their workspace. |
+
 ## Public API (`/v1`)
 
 Added from milestone 3 onward.

@@ -4,19 +4,17 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  Moon,
   PhoneCall,
   Settings,
-  Sun,
   Users,
   Webhook,
   Hash,
   MessagesSquare,
   type LucideIcon,
 } from 'lucide-react';
-import { useTheme } from 'next-themes';
 import { NavLink, Outlet, useNavigate } from 'react-router';
 import { Logo } from '@/components/brand/Logo';
+import { ThemeToggle } from '@/components/layout/ThemeToggle';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -47,7 +45,7 @@ const NAV: { heading?: string; items: NavItem[] }[] = [
   {
     heading: 'Calls',
     items: [
-      { to: '/sessions', label: 'Sessions', icon: MessagesSquare, soon: true },
+      { to: '/bookings', label: 'Bookings', icon: MessagesSquare },
       { to: '/calls', label: 'Call logs', icon: PhoneCall, soon: true },
       { to: '/numbers', label: 'Numbers', icon: Hash, soon: true },
     ],
@@ -131,21 +129,6 @@ function ModeSwitch({ liveEnabled }: { liveEnabled: boolean }) {
   );
 }
 
-function ThemeToggle() {
-  const { resolvedTheme, setTheme } = useTheme();
-  const dark = resolvedTheme === 'dark';
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
-      onClick={() => setTheme(dark ? 'light' : 'dark')}
-    >
-      {dark ? <Sun /> : <Moon />}
-    </Button>
-  );
-}
-
 function UserMenu() {
   const { user } = useSession();
   const { signOut } = useAuth();
@@ -202,7 +185,7 @@ export function AppShell() {
           <span className="rounded-sm bg-amber-950/10 px-1.5 py-px font-semibold tracking-wider">
             TEST MODE
           </span>
-          Calls use the sandbox provider. No real numbers are dialled or billed.
+          This workspace is not approved for live traffic yet. Nothing is billed.
         </div>
       )}
       <div className="flex">

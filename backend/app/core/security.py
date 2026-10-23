@@ -39,6 +39,12 @@ class TokenType(StrEnum):
     ACCESS = "access"
     REFRESH = "refresh"
     MFA = "mfa"  # password verified, TOTP still required
+    # Platform super admin: no tenant claim, separate refresh cookie and Redis keys.
+    ADMIN_ACCESS = "admin_access"
+    ADMIN_REFRESH = "admin_refresh"
+
+
+_TENANT_TOKENS = frozenset({TokenType.ACCESS, TokenType.REFRESH, TokenType.MFA})
 
 
 def create_token(
@@ -46,20 +52,23 @@ def create_token(
     *,
     typ: TokenType,
     user_id: uuid.UUID,
-    tenant_id: uuid.UUID,
+    tenant_id: uuid.UUID | None,
     ttl_s: int,
 ) -> tuple[str, str]:
-    """Returns (token, jti)."""
+    """Returns (token, jti). Tenant tokens carry `tid`; admin tokens don't."""
     now = int(time.time())
     jti = secrets.token_urlsafe(16)
     claims = {
         "sub": str(user_id),
-        "tid": str(tenant_id),
         "typ": typ.value,
         "iat": now,
         "exp": now + ttl_s,
         "jti": jti,
     }
+    if typ in _TENANT_TOKENS:
+        if tenant_id is None:
+            raise ValueError(f"{typ} tokens need a tenant")
+        claims["tid"] = str(tenant_id)
     token = jwt.encode(claims, settings.jwt_secret.get_secret_value(), JWT_ALGORITHM)
     return token, jti
 
@@ -70,12 +79,12 @@ def decode_token(settings: Settings, token: str, *, typ: TokenType) -> dict[str,
             token,
             settings.jwt_secret.get_secret_value(),
             algorithms=[JWT_ALGORITHM],
-            options={"require": ["sub", "tid", "typ", "exp", "jti"]},
+            options={"require": ["sub", "typ", "exp", "jti"]},
         )
     except jwt.ExpiredSignatureError:
         raise AppError(ErrorCode.UNAUTHORIZED, "token expired") from None
     except jwt.InvalidTokenError:
         raise AppError(ErrorCode.UNAUTHORIZED, "invalid token") from None
-    if claims["typ"] != typ.value:
+    if claims["typ"] != typ.value or (typ in _TENANT_TOKENS and "tid" not in claims):
         raise AppError(ErrorCode.UNAUTHORIZED, "invalid token")
     return claims

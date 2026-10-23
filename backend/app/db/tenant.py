@@ -23,6 +23,7 @@ class ActorType(StrEnum):
     USER = "user"
     API_KEY = "api_key"
     SYSTEM = "system"
+    ADMIN = "admin"  # platform super admin
 
 
 @dataclass(frozen=True)

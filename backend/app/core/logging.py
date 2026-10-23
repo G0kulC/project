@@ -8,9 +8,13 @@ from typing import Any
 
 import structlog
 
-# E.164 (+ followed by 8-15 digits) and bare 10-digit Indian mobiles.
-_PHONE_RE = re.compile(r"\+\d{8,15}(?!\d)|(?<![\d.])[6-9]\d{9}(?![\d.])")
+# E.164 (+ followed by 8-15 digits), and Indian mobiles written bare
+# (9812345678) or with the trunk prefix Exotel uses (09812345678).
+# Word boundaries keep digit runs inside IDs (UUIDs, SIDs) intact.
+_PHONE_RE = re.compile(r"\+\d{8,15}(?!\d)|(?<![\w.])0?[6-9]\d{9}(?!\w|\.\d)")
 _API_KEY_RE = re.compile(r"\b(sk_(?:test|live)_)[A-Za-z0-9]+")
+# Provider callback URLs carry a secret path token: /provider/exotel/<secret>/route
+_PROVIDER_SECRET_RE = re.compile(r"(/provider/[a-z]+/)[^/\s?]+")
 
 
 def _mask_phone(match: re.Match[str]) -> str:
@@ -20,7 +24,8 @@ def _mask_phone(match: re.Match[str]) -> str:
 
 def redact(text: str) -> str:
     text = _PHONE_RE.sub(_mask_phone, text)
-    return _API_KEY_RE.sub(r"\1****", text)
+    text = _API_KEY_RE.sub(r"\1****", text)
+    return _PROVIDER_SECRET_RE.sub(r"\1***", text)
 
 
 def _redact_value(value: Any) -> Any:

@@ -91,3 +91,40 @@ The `tenants` table is under RLS too, keyed on its own `id`: a tenant can read a
 The pages are lazy-loaded per route.
 
 **D-024: Coverage uses `coverage run --concurrency=greenlet,thread`.** SQLAlchemy's async layer resumes code inside greenlets, which coverage's default tracer misses: it reported about 64% for code the tests do run. With no config files allowed (D-011), the flag goes on the command line.
+
+## Platform super admin
+
+**D-025: One super admin, defined in `.env`.** At the project owner's request, the platform super admin's email and password come only from `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD`. `python -m app.scripts.create_superadmin` creates the account, or resets its name and password, from those values. It requires a valid email and a password of at least 12 characters. There is no UI for adding admins.
+
+**D-026: Super admins live in `platform_admins`, outside every tenant.**
+- `app_user` has no privileges on the table at all, so tenant traffic can't even read it. All admin work goes through `system_session()` (`app_system`).
+- Admin tokens use their own types (`admin_access`, `admin_refresh`), carry no `tid` claim, and use their own cookie and Redis keys (`admin:refresh:{jti}`).
+- The admin API lives at `/admin/api`, so the dashboard's `/admin/*` pages can share the origin.
+
+**D-027: Admin changes are audited in an append-only `audit_log`.** This is the spec's table, with RLS like every tenant table. `UPDATE`, `DELETE` and `TRUNCATE` are revoked from both app roles. Each workspace change records a field-by-field from/to diff, the admin's email and the client IP.
+
+**D-028: Live mode requires approved KYC, enforced on the server.** Setting `kyc_status` to anything but `approved` also switches `live_enabled` off. Suspending a workspace takes effect at once, because every dashboard request re-checks the tenant status.
+
+**Not done yet:** 2FA for the super admin. The TOTP code from D-019 can be reused, and it is recommended before production.
+
+## Core call masking
+
+**D-029: Build the core flow before the milestone order.** At the project owner's request, the core flow comes first: the super admin creates a workspace and adds numbers, the workspace creates a booking, and calls are routed. API keys, the public `/v1` API, call logs, billing and analytics follow once this works. "Bookings" in the dashboard are the spec's `sessions` and `participants` tables, with the customer and driver as the two participants.
+
+**D-030: The routing map is self-cleaning.** `route:{virtual}:{caller_hash}` keys carry the session's TTL. Allocation is one Lua script: it picks the first shuffled pool number where neither caller has a live key, then sets both keys. So the spec's separate `vn:{id}:busy` sets aren't needed, and an expired session frees its number with no cleanup job. Closing a session deletes its keys only if they still belong to it, so a newer session's routes are never removed.
+
+**D-031: Expired sessions aren't rewritten.** A session past `expires_at` is reported as `expired`, but its database row keeps `status = active`. Its Redis routes have already expired with the same TTL.
+
+**D-032: Exotel Connect applet response.** We use the JSON format (support.exotel.com, article 3000096873): `destination.numbers` holds the callee. The caller ID is left as Exotel's default, the dialled ExoPhone, so neither side sees a real number. No booking means an empty `numbers` list. All Exotel-specific parsing lives in `app/api/provider/exotel.py`.
+
+**D-033: The number pool is shared and platform-owned.** `virtual_numbers` has no `tenant_id`, and only the super admin can add or disable numbers. `app_user` may read the pool, to allocate, but `INSERT`, `UPDATE`, `DELETE` and `TRUNCATE` are revoked. Dedicated per-tenant numbers come later.
+
+**D-034: Still missing on the call path**, deliberately for now:
+- the database fallback when Redis misses;
+- `calls` rows and Exotel status callbacks (call logs);
+- billing checks;
+- a tenant-suspension check at routing time.
+
+Until those exist, suspending a workspace doesn't stop its already-active bookings from routing; close them, or wait for them to expire.
+
+**D-035: Click-to-call goes first for real-phone tests.** Exotel trial accounts don't show the Connect applet's dynamic-URL option, so incoming masking can't be tested on them yet. Click-to-call uses Exotel's Connect Two Numbers API (`Calls/connect.json`) with the booking's masked number as `CallerId`, which works on trial accounts. `app/providers/exotel.py` sends `CallerId` in national format (`0…`), as Exotel displays ExoPhones. It retries network errors and 5xx responses twice, never 4xx, with timeouts of 2 s to connect and 5 s to read. Exotel's status callback (call logs) is still pending; see D-034.

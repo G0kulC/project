@@ -15,6 +15,7 @@ export default defineConfig({
     proxy: {
       '/dashboard': apiTarget,
       '/v1': apiTarget,
+      '/admin/api': apiTarget,
       '/healthz': apiTarget,
     },
   },

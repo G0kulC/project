@@ -137,6 +137,15 @@ export function LoginPage() {
             Create a workspace
           </Link>
         </p>
+        <p className="text-center text-xs text-muted-foreground">
+          Platform admin?{' '}
+          <Link
+            to="/admin/login"
+            className="underline-offset-4 hover:text-foreground hover:underline"
+          >
+            Sign in here
+          </Link>
+        </p>
       </div>
     </AuthLayout>
   );

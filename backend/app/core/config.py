@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     access_token_ttl_s: int = 15 * 60
     refresh_token_ttl_s: int = 7 * 24 * 3600
     login_rate_limit_per_min: int = 5
+    # The one platform super admin, created by `python -m app.scripts.create_superadmin`.
+    superadmin_email: str = ""
+    superadmin_password: SecretStr = SecretStr("")
+    superadmin_name: str = "Super Admin"
     signup_rate_limit_per_min: int = 5
     # base64 of 32 random bytes (AES-256-GCM); see app/core/crypto.py.
     field_encryption_key: SecretStr = SecretStr("")
