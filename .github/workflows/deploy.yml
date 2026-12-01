@@ -49,10 +49,15 @@ jobs:
           .venv/bin/pip install -q -r requirements.txt
           .venv/bin/alembic upgrade head
           sudo systemctl restart maskline-api maskline-worker
-          for i in $(seq 1 30); do
-            curl -fsS http://172.17.0.1:8100/readyz && exit 0
-            sleep 1
+          # The small instance can take a while to start two workers after a deploy.
+          for i in $(seq 1 90); do
+            if curl -fs http://172.17.0.1:8100/readyz; then
+              echo " ready after ~$((i * 2))s"
+              exit 0
+            fi
+            sleep 2
           done
+          echo "API not ready after 180s"
           sudo journalctl -u maskline-api -n 50 --no-pager
           exit 1
           EOF
