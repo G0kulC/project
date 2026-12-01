@@ -29,3 +29,5 @@ window.matchMedia ??= ((query: string) => ({
   removeListener: () => {},
   dispatchEvent: () => false,
 })) as typeof window.matchMedia;
+// input-otp polls this on a timer.
+document.elementFromPoint ??= () => null;
