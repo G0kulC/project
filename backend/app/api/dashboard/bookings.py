@@ -116,7 +116,7 @@ async def start_call(
         first_role=body.from_role,
         masked_number=booking.virtual_e164,
         message=(
-            f"Calling the {body.from_role} now. When they answer, Exotel rings the {other}. "
+            f"Calling the {body.from_role} now. When they answer, we ring the {other}. "
             f"Both phones show {booking.virtual_e164}."
         ),
     )

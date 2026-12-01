@@ -60,10 +60,14 @@ class ExotelClient:
         self, *, first: str, second: str, caller_id: str, time_limit_s: int = 3600
     ) -> ProviderCall:
         if not self.configured:
+            # Customers see a neutral message; operators see the fix in the log.
+            log.error(
+                "exotel_not_configured",
+                hint="set EXOTEL_ACCOUNT_SID, EXOTEL_API_KEY and EXOTEL_API_TOKEN, then restart",
+            )
             raise AppError(
                 ErrorCode.PROVIDER_ERROR,
-                "Exotel is not configured: set EXOTEL_ACCOUNT_SID, EXOTEL_API_KEY and "
-                "EXOTEL_API_TOKEN in .env and restart the API",
+                "calling is unavailable right now, try again later",
             )
         s = self.settings
         url = f"https://{s.exotel_subdomain}/v1/Accounts/{s.exotel_account_sid}/Calls/connect.json"
@@ -97,7 +101,7 @@ class ExotelClient:
 
         if resp is None:
             raise AppError(
-                ErrorCode.PROVIDER_ERROR, "could not reach Exotel, try again"
+                ErrorCode.PROVIDER_ERROR, "could not place the call, try again"
             )
         body = _json(resp)
         if resp.status_code >= 400:
@@ -106,7 +110,7 @@ class ExotelClient:
                 "exotel_rejected_call", status=resp.status_code, message=message
             )
             raise AppError(
-                ErrorCode.PROVIDER_ERROR, f"Exotel rejected the call: {message}"
+                ErrorCode.PROVIDER_ERROR, f"the call was rejected: {message}"
             )
 
         call = body.get("Call", {})

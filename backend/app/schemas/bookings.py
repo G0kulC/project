@@ -45,7 +45,7 @@ class SimulatedCallOut(BaseModel):
 
 
 class CallRequest(BaseModel):
-    from_role: Role = Field(default="driver", description="Who Exotel rings first")
+    from_role: Role = Field(default="driver", description="Who is rung first")
 
 
 class CallStartedOut(BaseModel):

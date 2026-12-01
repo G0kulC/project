@@ -175,7 +175,7 @@ function BookingRow({ booking, canWrite }: { booking: Booking; canWrite: boolean
               size="sm"
               disabled={realCall.isPending}
               onClick={() => realCall.mutate()}
-              title="Exotel rings the driver, then the customer. Both see only the masked number."
+              title="Rings the driver, then the customer. Both see only the masked number."
             >
               {realCall.isPending ? <Loader2 className="animate-spin" /> : <PhoneForwarded />}
               Call now
