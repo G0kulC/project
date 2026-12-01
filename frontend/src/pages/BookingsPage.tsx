@@ -1,6 +1,14 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Loader2, PhoneCall, PhoneForwarded, PhoneOff, Plus } from 'lucide-react';
+import {
+  ArrowRight,
+  Loader2,
+  PhoneCall,
+  PhoneForwarded,
+  PhoneOff,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -13,6 +21,16 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/hooks/useAuth';
 import { formatDateTime, roleAtLeast } from '@/lib/format';
@@ -112,6 +130,46 @@ const STATUS_STYLE: Record<Booking['status'], string> = {
   expired: 'text-muted-foreground',
 };
 
+function DeleteBookingButton({ booking }: { booking: Booking }) {
+  const queryClient = useQueryClient();
+  const remove = useMutation({
+    mutationFn: () => bookingsApi.remove(booking.id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      toast.success('Booking deleted');
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label={`Delete booking ${booking.id}`}>
+          <Trash2 />
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Delete this booking?</DialogTitle>
+          <DialogDescription>
+            {booking.status === 'active'
+              ? 'Calls through the masked number stop connecting immediately. '
+              : ''}
+            This can't be undone.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="outline">Cancel</Button>
+          </DialogClose>
+          <Button variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate()}>
+            Delete
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function BookingRow({ booking, canWrite }: { booking: Booking; canWrite: boolean }) {
   const queryClient = useQueryClient();
   const [result, setResult] = useState<SimulatedCall | null>(null);
@@ -191,6 +249,7 @@ function BookingRow({ booking, canWrite }: { booking: Booking; canWrite: boolean
               <PhoneOff /> Close
             </Button>
           )}
+          {canWrite && <DeleteBookingButton booking={booking} />}
         </div>
       </div>
       {result && (

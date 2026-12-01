@@ -75,6 +75,14 @@ async def close_booking(
     return _out(await bookings.close(cu.ctx, booking_id))
 
 
+@router.delete("/{booking_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_booking(
+    booking_id: str, cu: CurrentUserDep, _: WriterDep, bookings: BookingsDep
+) -> None:
+    """Delete a booking. An active one stops routing immediately."""
+    await bookings.delete(cu.ctx, booking_id)
+
+
 @router.post("/{booking_id}/simulate-call")
 async def simulate_call(
     booking_id: str,

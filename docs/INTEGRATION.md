@@ -135,7 +135,20 @@ Authorization: Bearer <token>
 
 Response `200`: the booking, with `"status": "closed"` and `closed_at` set. Calls through the masked number stop connecting immediately.
 
-### 5.3 Start a call from your app (optional)
+### 5.3 Delete a booking
+
+Removes a booking permanently, for example a test booking. If it's still active, calls through its masked number stop connecting immediately.
+
+```http
+DELETE /dashboard/bookings/{id}
+Authorization: Bearer <token>
+```
+
+Response `204` with no body. Deleting a booking that doesn't exist, or was already deleted, returns `404`.
+
+To keep a record of the trip, **close** the booking instead (5.2).
+
+### 5.4 Start a call from your app (optional)
 
 This is a "Call driver" or "Call customer" button. MaskLine rings the first person and, when they answer, rings the other.
 
@@ -163,7 +176,7 @@ Response `200`:
 
 Keep `call_sid` if you want to report a problem with a specific call.
 
-### 5.4 Check routing without making a call
+### 5.5 Check routing without making a call
 
 This is useful while testing. It answers the question "if this person dialled the masked number right now, who would they reach?" No phone rings.
 
@@ -190,7 +203,7 @@ Response `200`:
 
 After the booking is closed or expired, this returns `"connected": false`.
 
-### 5.5 List bookings
+### 5.6 List bookings
 
 ```http
 GET /dashboard/bookings

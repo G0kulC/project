@@ -54,6 +54,7 @@ export const bookingsApi = {
     ttl_minutes: number;
   }) => apiFetch<Booking>('/dashboard/bookings', { method: 'POST', json: body }),
   close: (id: string) => apiFetch<Booking>(`/dashboard/bookings/${id}/close`, { method: 'POST' }),
+  remove: (id: string) => apiFetch<undefined>(`/dashboard/bookings/${id}`, { method: 'DELETE' }),
   call: (id: string, from_role: BookingRole) =>
     apiFetch<{ call_sid: string; status: string; message: string }>(
       `/dashboard/bookings/${id}/call`,

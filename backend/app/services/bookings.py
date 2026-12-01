@@ -223,6 +223,21 @@ class BookingService:
         )
         return await self.get(ctx, booking_id)
 
+    async def delete(self, ctx: TenantContext, booking_id: str) -> None:
+        """Remove a booking for good (participants cascade). A live one stops
+        routing first, exactly as if it had been closed."""
+        booking = await self.get(ctx, booking_id)
+        if booking.session.status == SessionStatus.ACTIVE:
+            await self.routing.release(
+                session_id=booking.session.id,
+                virtual_e164=booking.virtual_e164,
+                caller_hashes=[p.phone_hash for p in booking.participants],
+            )
+        async with self.db.tenant_session(ctx.tenant_id) as s:
+            session = await s.get(MaskedSession, booking.session.id)
+            if session is not None:
+                await s.delete(session)
+
     async def simulate_call(
         self, ctx: TenantContext, booking_id: str, from_role: str
     ) -> SimulatedCall:

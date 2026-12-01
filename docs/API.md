@@ -82,6 +82,7 @@ Roles, highest first: `owner`, `admin`, `developer`, `viewer`. Members of other 
 | `POST /dashboard/bookings` | developer | `{customer_phone, driver_phone, booking_ref?, ttl_minutes=120}` returns `201` with `{id, masked_number, status, participants: [{role, phone_last4}], expires_at, …}`. Phones must be Indian mobiles and must differ. Fails with `409 number_pool_exhausted` when no number is free for both people. |
 | `GET /dashboard/bookings` | any | Latest 100 bookings. Status is `active`, `closed` or `expired`. |
 | `POST /dashboard/bookings/{id}/close` | developer | Ends the booking; calls stop routing immediately. |
+| `DELETE /dashboard/bookings/{id}` | developer | Deletes the booking and its participants for good and returns `204`. An active booking stops routing first. Other workspaces' bookings return `404`. |
 | `POST /dashboard/bookings/{id}/call` | developer | `{from_role: driver\|customer}` (default `driver`). A real masked call through Exotel's Connect Two Numbers API: Exotel rings `from_role` first, then the other person, with the booking's masked number as caller ID. Returns `{call_sid, status, first_role, masked_number, message}`. Errors: `502 provider_error` if Exotel isn't configured or rejects the call (Exotel's message is passed on), `409 session_closed` or `session_expired`. |
 | `POST /dashboard/bookings/{id}/simulate-call` | any | `{from_role: customer\|driver}` runs the same routing lookup Exotel uses and returns `{connected, caller_role, callee_role, masked_number, callee_last4, message}`. |
 
