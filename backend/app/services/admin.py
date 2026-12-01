@@ -361,7 +361,7 @@ class PlatformService:
         if e164 is None:
             raise AppError(
                 ErrorCode.INVALID_PHONE,
-                "enter the ExoPhone in full, e.g. +918047112233",
+                "enter the number in full, e.g. +918047112233",
             )
         async with self.db.system_session() as s:
             if await s.scalar(select(VirtualNumber).where(VirtualNumber.e164 == e164)):

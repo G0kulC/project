@@ -4,7 +4,6 @@ import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { adminApi } from '@/api/admin';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -53,12 +52,12 @@ export function AdminNumbersPage() {
     <>
       <PageHeader
         title="Numbers"
-        description="ExoPhones in the shared pool. Bookings are given one of the active numbers."
+        description="Virtual numbers in the shared pool. Bookings are given one of the active numbers."
       />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
         <Card>
           <CardHeader>
-            <CardTitle>Add an ExoPhone</CardTitle>
+            <CardTitle>Add a virtual number</CardTitle>
             <CardDescription>
               Point its Connect applet at the router URL first (see RUNBOOK).
             </CardDescription>
@@ -66,9 +65,9 @@ export function AdminNumbersPage() {
           <CardContent>
             <form className="grid gap-4" onSubmit={submit}>
               <div className="grid gap-1.5">
-                <Label htmlFor="exophone">Number</Label>
+                <Label htmlFor="number">Number</Label>
                 <Input
-                  id="exophone"
+                  id="number"
                   value={e164}
                   onChange={(e) => setE164(e.target.value)}
                   placeholder="+918047112233"
@@ -76,9 +75,9 @@ export function AdminNumbersPage() {
                 />
               </div>
               <div className="grid gap-1.5">
-                <Label htmlFor="exophone-label">Label (optional)</Label>
+                <Label htmlFor="number-label">Label (optional)</Label>
                 <Input
-                  id="exophone-label"
+                  id="number-label"
                   value={label}
                   onChange={(e) => setLabel(e.target.value)}
                   placeholder="Bengaluru #1"
@@ -97,7 +96,6 @@ export function AdminNumbersPage() {
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-5">Number</TableHead>
-                <TableHead>Provider</TableHead>
                 <TableHead className="hidden sm:table-cell">Added</TableHead>
                 <TableHead className="pr-5 text-right">Active</TableHead>
               </TableRow>
@@ -105,7 +103,7 @@ export function AdminNumbersPage() {
             <TableBody>
               {numbers.isPending && (
                 <TableRow>
-                  <TableCell colSpan={4} className="pl-5">
+                  <TableCell colSpan={3} className="pl-5">
                     <Skeleton className="h-8 w-full" />
                   </TableCell>
                 </TableRow>
@@ -113,7 +111,7 @@ export function AdminNumbersPage() {
               {numbers.data?.length === 0 && (
                 <TableRow>
                   <TableCell
-                    colSpan={4}
+                    colSpan={3}
                     className="py-10 text-center text-sm text-muted-foreground"
                   >
                     No numbers yet. Bookings can't be created until you add one.
@@ -125,11 +123,6 @@ export function AdminNumbersPage() {
                   <TableCell className="pl-5">
                     <p className="font-mono font-medium">{n.e164}</p>
                     {n.label && <p className="text-xs text-muted-foreground">{n.label}</p>}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="secondary" className="capitalize">
-                      {n.provider}
-                    </Badge>
                   </TableCell>
                   <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
                     {formatDate(n.created_at)}

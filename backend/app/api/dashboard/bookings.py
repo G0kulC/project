@@ -107,7 +107,7 @@ async def start_call(
     _: WriterDep,
     bookings: BookingsDep,
 ) -> CallStartedOut:
-    """Real masked call via Exotel: rings `from_role` first, then the other person."""
+    """Real masked call: rings `from_role` first, then the other person."""
     booking, call = await bookings.click_to_call(cu.ctx, booking_id, body.from_role)
     other = "customer" if body.from_role == "driver" else "driver"
     return CallStartedOut(

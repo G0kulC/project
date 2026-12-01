@@ -84,7 +84,7 @@ class TenantCreate(BaseModel):
 
 class NumberCreate(BaseModel):
     e164: str = Field(
-        min_length=8, max_length=20, description="ExoPhone, e.g. +918047112233"
+        min_length=8, max_length=20, description="Virtual number, e.g. +918047112233"
     )
     label: str | None = Field(default=None, max_length=100)
 
@@ -98,7 +98,6 @@ class NumberOut(BaseModel):
 
     id: uuid.UUID
     e164: str
-    provider: str
     label: str | None
     status: NumberStatus
     created_at: datetime

@@ -125,7 +125,6 @@ export interface SimulatedCall {
 export interface VirtualNumber {
   id: string;
   e164: string;
-  provider: string;
   label: string | null;
   status: 'active' | 'disabled';
   created_at: string;

@@ -238,7 +238,7 @@ export function BookingsPage() {
             <CardTitle>Recent bookings</CardTitle>
             <CardDescription>
               “Customer calls” tests routing without a phone. “Call now” places a real masked call
-              through Exotel: the driver's phone rings first, then the customer's.
+              the driver's phone rings first, then the customer's.
             </CardDescription>
           </CardHeader>
           <CardContent>
