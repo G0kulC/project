@@ -1,0 +1,58 @@
+name: Deploy
+
+# Runs after CI passes on main (or by hand). Server setup: docs/RUNBOOK.md, "Deploying to Lightsail".
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    env:
+      TARGET: ubuntu@${{ secrets.LIGHTSAIL_HOST }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build dashboard
+        working-directory: frontend
+        run: npm ci && npm run build
+      - name: Set up SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "${{ secrets.LIGHTSAIL_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          echo "${{ secrets.LIGHTSAIL_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+      - name: Upload
+        run: |
+          rsync -az --delete --exclude .venv --exclude tests --exclude __pycache__ backend/ "$TARGET:/srv/sktaxi/backend/"
+          rsync -az --delete frontend/dist/ "$TARGET:/srv/sktaxi/web/"
+      - name: Install, migrate, restart
+        run: |
+          ssh "$TARGET" 'bash -se' <<'EOF'
+          set -euo pipefail
+          cd /srv/sktaxi/backend
+          [ -d .venv ] || python3.12 -m venv .venv
+          .venv/bin/pip install -q -r requirements.txt
+          .venv/bin/alembic upgrade head
+          sudo systemctl restart sktaxi-api sktaxi-worker
+          for i in $(seq 1 30); do
+            curl -fsS http://172.17.0.1:8100/readyz && exit 0
+            sleep 1
+          done
+          sudo journalctl -u sktaxi-api -n 50 --no-pager
+          exit 1
+          EOF

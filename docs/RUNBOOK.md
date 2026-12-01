@@ -87,6 +87,184 @@ pip-audit -r requirements.txt
 npm audit --omit=dev --audit-level=high
 ```
 
+## Deploying to Lightsail
+
+Production runs natively on the Lightsail Ubuntu instance, next to the existing Docker project (`pico-main`). That project's Caddy container owns ports 80/443, so it also serves MaskLine:
+
+| Domain | Serves |
+| --- | --- |
+| `sktaxi.greap.in` | Dashboard (static files from `/srv/sktaxi/web`), with `/v1`, `/dashboard`, `/admin/api`, `/healthz` forwarded to the API |
+| `api-sktaxi.greap.in` | The API: public API, Exotel callbacks, `/docs` |
+
+| Process | How it runs |
+| --- | --- |
+| API | systemd `sktaxi-api`: uvicorn on `172.17.0.1:8100` (the Docker bridge, so Caddy can reach it and the internet can't) |
+| Worker | systemd `sktaxi-worker` |
+| Postgres 16, Redis | apt packages on the host, listening on localhost only. Separate from pico's Postgres container. |
+
+Every push to `main` that passes CI runs `.github/workflows/deploy.yml`: it builds the dashboard, uploads `backend/` and `frontend/dist/` with rsync, installs requirements, runs `alembic upgrade head`, restarts both services and waits for `/readyz`. It can also be run by hand from the **Actions** tab.
+
+### One-time server setup
+
+All commands run on the server as `ubuntu`.
+
+1. **DNS.** Point A records for `sktaxi.greap.in` and `api-sktaxi.greap.in` at the instance's static IP.
+
+2. **Packages.** Ubuntu 24.04 ships Python 3.12 and Postgres 16. On 22.04, add the `deadsnakes` PPA for Python 3.12 and the PGDG repo for Postgres 16 first (`lsb_release -a` shows the version).
+
+   ```sh
+   sudo apt update
+   sudo apt install -y python3.12 python3.12-venv postgresql redis-server rsync
+   sudo mkdir -p /srv/sktaxi/backend /srv/sktaxi/web
+   sudo chown -R ubuntu:ubuntu /srv/sktaxi
+   ```
+
+3. **Database.** Create the login, then make it superuser just long enough to bootstrap the RLS roles (step 6):
+
+   ```sh
+   sudo -u postgres psql -c "CREATE ROLE maskline LOGIN SUPERUSER PASSWORD '<db-password>'"
+   sudo -u postgres createdb -O maskline maskline
+   ```
+
+4. **`/srv/sktaxi/.env`.** Start from `.env.example` and set at least:
+
+   ```
+   ENV=production
+   DATABASE_URL=postgresql+asyncpg://maskline:<db-password>@127.0.0.1:5432/maskline
+   REDIS_URL=redis://127.0.0.1:6379/0
+   PUBLIC_BASE_URL=https://api-sktaxi.greap.in
+   CORS_ORIGINS=["https://sktaxi.greap.in"]
+   SUPERADMIN_EMAIL=…
+   SUPERADMIN_PASSWORD=…
+   EXOTEL_ACCOUNT_SID=… / EXOTEL_API_KEY=… / EXOTEL_API_TOKEN=… / EXOTEL_SUBDOMAIN=…
+   ```
+
+   Generate **new** values for `JWT_SECRET`, `FIELD_ENCRYPTION_KEY`, `PHONE_HASH_PEPPER`, `API_KEY_PEPPER`, `ROUTER_SECRET` and `CALLBACK_SECRET`; never reuse local ones. The API refuses to start in production if any is missing.
+
+   ```sh
+   python3 -c "import secrets; print(secrets.token_urlsafe(32))"                      # each secret/pepper
+   python3 -c "import base64, os; print(base64.b64encode(os.urandom(32)).decode())"  # FIELD_ENCRYPTION_KEY
+   chmod 600 /srv/sktaxi/.env
+   ```
+
+5. **systemd units.** Create `/etc/systemd/system/sktaxi-api.service`:
+
+   ```ini
+   [Unit]
+   Description=MaskLine API
+   After=network.target postgresql.service redis-server.service docker.service
+
+   [Service]
+   User=ubuntu
+   WorkingDirectory=/srv/sktaxi/backend
+   ExecStart=/srv/sktaxi/backend/.venv/bin/uvicorn app.main:create_app --factory --host 172.17.0.1 --port 8100 --workers 2 --proxy-headers --forwarded-allow-ips=*
+   Restart=always
+   RestartSec=3
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+   and `/etc/systemd/system/sktaxi-worker.service`:
+
+   ```ini
+   [Unit]
+   Description=MaskLine worker
+   After=network.target postgresql.service redis-server.service
+
+   [Service]
+   User=ubuntu
+   WorkingDirectory=/srv/sktaxi/backend
+   ExecStart=/srv/sktaxi/backend/.venv/bin/arq app.workers.settings.WorkerSettings
+   Restart=always
+   RestartSec=3
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+   ```sh
+   sudo systemctl daemon-reload
+   sudo systemctl enable sktaxi-api sktaxi-worker
+   ```
+
+   `172.17.0.1` is the `docker0` address; check it with `ip -4 addr show docker0`.
+
+6. **First deploy, then bootstrap.** Run the **Deploy** workflow once (it fails at `/readyz` or migrations until this step is done, which is expected), then:
+
+   ```sh
+   cd /srv/sktaxi/backend
+   .venv/bin/python -m app.scripts.bootstrap_db
+   .venv/bin/alembic upgrade head
+   .venv/bin/python -m app.scripts.create_superadmin
+   sudo -u postgres psql -c "ALTER ROLE maskline NOSUPERUSER"
+   sudo systemctl restart sktaxi-api sktaxi-worker
+   ```
+
+7. **Caddy (in the pico project).** Find pico's compose folder and how its Caddyfile is provided:
+
+   ```sh
+   sudo docker inspect pico-main-web-1 --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}'
+   sudo docker inspect pico-main-web-1 --format '{{ json .Mounts }}'
+   ```
+
+   In pico's `docker-compose.yml`, add a read-only volume to the Caddy service:
+
+   ```yaml
+   - /srv/sktaxi/web:/srv/sktaxi-web:ro
+   ```
+
+   Add to its Caddyfile:
+
+   ```
+   sktaxi.greap.in {
+       encode gzip
+       @api path /v1/* /dashboard/* /admin/api/* /healthz /readyz
+       handle @api {
+           reverse_proxy 172.17.0.1:8100
+       }
+       handle {
+           root * /srv/sktaxi-web
+           try_files {path} /index.html
+           file_server
+       }
+   }
+
+   api-sktaxi.greap.in {
+       respond /metrics* 404
+       reverse_proxy 172.17.0.1:8100
+   }
+   ```
+
+   Then recreate only the Caddy container from pico's folder: `sudo docker compose up -d web`. Caddy fetches HTTPS certificates for both domains by itself. If pico's Caddyfile is baked into its image rather than mounted, the change has to go into pico's repo instead.
+
+8. **GitHub secrets** (repo **Settings → Secrets and variables → Actions**):
+
+   | Secret | Value |
+   | --- | --- |
+   | `LIGHTSAIL_HOST` | The instance's static IP |
+   | `LIGHTSAIL_SSH_KEY` | A private key whose public half is in `~ubuntu/.ssh/authorized_keys` |
+   | `LIGHTSAIL_KNOWN_HOSTS` | Output of `ssh-keyscan <static-ip>` |
+
+   To make a dedicated key on the server:
+
+   ```sh
+   ssh-keygen -t ed25519 -N "" -f ~/github_deploy -C github-deploy
+   cat ~/github_deploy.pub >> ~/.ssh/authorized_keys
+   cat ~/github_deploy        # paste into LIGHTSAIL_SSH_KEY, then:
+   rm ~/github_deploy ~/github_deploy.pub
+   ```
+
+9. **Exotel.** Set the Connect applet's Primary URL to `https://api-sktaxi.greap.in/provider/exotel/<ROUTER_SECRET>/route`, using the server's `ROUTER_SECRET`.
+
+### Checking a deploy
+
+```sh
+curl https://api-sktaxi.greap.in/readyz
+sudo systemctl status sktaxi-api sktaxi-worker
+sudo journalctl -u sktaxi-api -f          # live API logs, including route_decision lines
+```
+
 ## Probes
 
 - **Liveness:** `GET /healthz`
