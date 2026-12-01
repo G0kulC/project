@@ -93,13 +93,13 @@ Production runs natively on the Lightsail Ubuntu instance, next to the existing 
 
 | Domain | Serves |
 | --- | --- |
-| `sktaxi.greap.in` | Dashboard (static files from `/srv/sktaxi/web`), with `/v1`, `/dashboard`, `/admin/api`, `/healthz` forwarded to the API |
+| `sktaxi.greap.in` | Dashboard (static files from `/srv/maskline/web`), with `/v1`, `/dashboard`, `/admin/api`, `/healthz` forwarded to the API |
 | `api-sktaxi.greap.in` | The API: public API, Exotel callbacks, `/docs` |
 
 | Process | How it runs |
 | --- | --- |
-| API | systemd `sktaxi-api`: uvicorn on `172.17.0.1:8100` (the Docker bridge, so Caddy can reach it and the internet can't) |
-| Worker | systemd `sktaxi-worker` |
+| API | systemd `maskline-api`: uvicorn on `172.17.0.1:8100` (the Docker bridge, so Caddy can reach it and the internet can't) |
+| Worker | systemd `maskline-worker` |
 | Postgres 16, Redis | apt packages on the host, listening on localhost only. Separate from pico's Postgres container. |
 
 Every push to `main` that passes CI runs `.github/workflows/deploy.yml`: it builds the dashboard, uploads `backend/` and `frontend/dist/` with rsync, installs requirements, runs `alembic upgrade head`, restarts both services and waits for `/readyz`. It can also be run by hand from the **Actions** tab.
@@ -115,8 +115,8 @@ All commands run on the server as `ubuntu`.
    ```sh
    sudo apt update
    sudo apt install -y python3.12 python3.12-venv postgresql redis-server rsync
-   sudo mkdir -p /srv/sktaxi/backend /srv/sktaxi/web
-   sudo chown -R ubuntu:ubuntu /srv/sktaxi
+   sudo mkdir -p /srv/maskline/backend /srv/maskline/web
+   sudo chown -R ubuntu:ubuntu /srv/maskline
    ```
 
 3. **Database.** Create the login, then make it superuser just long enough to bootstrap the RLS roles (step 6):
@@ -126,7 +126,7 @@ All commands run on the server as `ubuntu`.
    sudo -u postgres createdb -O maskline maskline
    ```
 
-4. **`/srv/sktaxi/.env`.** Start from `.env.example` and set at least:
+4. **`/srv/maskline/.env`.** Start from `.env.example` and set at least:
 
    ```
    ENV=production
@@ -144,10 +144,10 @@ All commands run on the server as `ubuntu`.
    ```sh
    python3 -c "import secrets; print(secrets.token_urlsafe(32))"                      # each secret/pepper
    python3 -c "import base64, os; print(base64.b64encode(os.urandom(32)).decode())"  # FIELD_ENCRYPTION_KEY
-   chmod 600 /srv/sktaxi/.env
+   chmod 600 /srv/maskline/.env
    ```
 
-5. **systemd units.** Create `/etc/systemd/system/sktaxi-api.service`:
+5. **systemd units.** Create `/etc/systemd/system/maskline-api.service`:
 
    ```ini
    [Unit]
@@ -156,8 +156,8 @@ All commands run on the server as `ubuntu`.
 
    [Service]
    User=ubuntu
-   WorkingDirectory=/srv/sktaxi/backend
-   ExecStart=/srv/sktaxi/backend/.venv/bin/uvicorn app.main:create_app --factory --host 172.17.0.1 --port 8100 --workers 2 --proxy-headers --forwarded-allow-ips=*
+   WorkingDirectory=/srv/maskline/backend
+   ExecStart=/srv/maskline/backend/.venv/bin/uvicorn app.main:create_app --factory --host 172.17.0.1 --port 8100 --workers 2 --proxy-headers --forwarded-allow-ips=*
    Restart=always
    RestartSec=3
 
@@ -165,7 +165,7 @@ All commands run on the server as `ubuntu`.
    WantedBy=multi-user.target
    ```
 
-   and `/etc/systemd/system/sktaxi-worker.service`:
+   and `/etc/systemd/system/maskline-worker.service`:
 
    ```ini
    [Unit]
@@ -174,8 +174,8 @@ All commands run on the server as `ubuntu`.
 
    [Service]
    User=ubuntu
-   WorkingDirectory=/srv/sktaxi/backend
-   ExecStart=/srv/sktaxi/backend/.venv/bin/arq app.workers.settings.WorkerSettings
+   WorkingDirectory=/srv/maskline/backend
+   ExecStart=/srv/maskline/backend/.venv/bin/arq app.workers.settings.WorkerSettings
    Restart=always
    RestartSec=3
 
@@ -185,7 +185,7 @@ All commands run on the server as `ubuntu`.
 
    ```sh
    sudo systemctl daemon-reload
-   sudo systemctl enable sktaxi-api sktaxi-worker
+   sudo systemctl enable maskline-api maskline-worker
    ```
 
    `172.17.0.1` is the `docker0` address; check it with `ip -4 addr show docker0`.
@@ -193,12 +193,12 @@ All commands run on the server as `ubuntu`.
 6. **First deploy, then bootstrap.** Run the **Deploy** workflow once (it fails at `/readyz` or migrations until this step is done, which is expected), then:
 
    ```sh
-   cd /srv/sktaxi/backend
+   cd /srv/maskline/backend
    .venv/bin/python -m app.scripts.bootstrap_db
    .venv/bin/alembic upgrade head
    .venv/bin/python -m app.scripts.create_superadmin
    sudo -u postgres psql -c "ALTER ROLE maskline NOSUPERUSER"
-   sudo systemctl restart sktaxi-api sktaxi-worker
+   sudo systemctl restart maskline-api maskline-worker
    ```
 
 7. **Caddy (in the pico project).** Find pico's compose folder and how its Caddyfile is provided:
@@ -211,7 +211,7 @@ All commands run on the server as `ubuntu`.
    In pico's `docker-compose.yml`, add a read-only volume to the Caddy service:
 
    ```yaml
-   - /srv/sktaxi/web:/srv/sktaxi-web:ro
+   - /srv/maskline/web:/srv/maskline-web:ro
    ```
 
    Add to its Caddyfile:
@@ -224,7 +224,7 @@ All commands run on the server as `ubuntu`.
            reverse_proxy 172.17.0.1:8100
        }
        handle {
-           root * /srv/sktaxi-web
+           root * /srv/maskline-web
            try_files {path} /index.html
            file_server
        }
@@ -261,8 +261,8 @@ All commands run on the server as `ubuntu`.
 
 ```sh
 curl https://api-sktaxi.greap.in/readyz
-sudo systemctl status sktaxi-api sktaxi-worker
-sudo journalctl -u sktaxi-api -f          # live API logs, including route_decision lines
+sudo systemctl status maskline-api maskline-worker
+sudo journalctl -u maskline-api -f          # live API logs, including route_decision lines
 ```
 
 ## Probes

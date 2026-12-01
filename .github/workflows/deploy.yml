@@ -38,21 +38,21 @@ jobs:
           echo "${{ secrets.LIGHTSAIL_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
       - name: Upload
         run: |
-          rsync -az --delete --exclude .venv --exclude tests --exclude __pycache__ backend/ "$TARGET:/srv/sktaxi/backend/"
-          rsync -az --delete frontend/dist/ "$TARGET:/srv/sktaxi/web/"
+          rsync -az --delete --exclude .venv --exclude tests --exclude __pycache__ backend/ "$TARGET:/srv/maskline/backend/"
+          rsync -az --delete frontend/dist/ "$TARGET:/srv/maskline/web/"
       - name: Install, migrate, restart
         run: |
           ssh "$TARGET" 'bash -se' <<'EOF'
           set -euo pipefail
-          cd /srv/sktaxi/backend
+          cd /srv/maskline/backend
           [ -d .venv ] || python3.12 -m venv .venv
           .venv/bin/pip install -q -r requirements.txt
           .venv/bin/alembic upgrade head
-          sudo systemctl restart sktaxi-api sktaxi-worker
+          sudo systemctl restart maskline-api maskline-worker
           for i in $(seq 1 30); do
             curl -fsS http://172.17.0.1:8100/readyz && exit 0
             sleep 1
           done
-          sudo journalctl -u sktaxi-api -n 50 --no-pager
+          sudo journalctl -u maskline-api -n 50 --no-pager
           exit 1
           EOF
