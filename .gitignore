@@ -14,3 +14,5 @@ coverage/
 .DS_Store
 *venv*/
 backend/tests/
+.mcp.json
+.playwright-mcp/
